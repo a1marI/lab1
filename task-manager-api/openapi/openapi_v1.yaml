@@ -1,0 +1,293 @@
+openapi: 3.0.0
+info:
+  title: Task Manager API v1
+  description: API для управления задачами
+  version: 1.0.0
+  contact:
+    name: Student Name
+    email: student@example.com
+
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local server
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: API ключ для аутентификации
+
+  schemas:
+    Task:
+      type: object
+      required:
+        - id
+        - title
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Уникальный идентификатор задачи
+        title:
+          type: string
+          maxLength: 100
+          description: Название задачи
+        description:
+          type: string
+          description: Описание задачи
+        completed:
+          type: boolean
+          default: false
+          description: Статус выполнения
+        created_at:
+          type: string
+          format: date-time
+          description: Дата создания
+        updated_at:
+          type: string
+          format: date-time
+          description: Дата последнего обновления
+
+    TaskCreate:
+      type: object
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          maxLength: 100
+          description: Название задачи
+        description:
+          type: string
+          description: Описание задачи
+        completed:
+          type: boolean
+          default: false
+          description: Статус выполнения
+
+    TaskUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 100
+          description: Название задачи
+        description:
+          type: string
+          description: Описание задачи
+        completed:
+          type: boolean
+          description: Статус выполнения
+
+    TasksList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+        total:
+          type: integer
+          description: Общее количество задач
+        skip:
+          type: integer
+          description: Количество пропущенных записей
+        limit:
+          type: integer
+          description: Максимальное количество записей
+
+    Error:
+      type: object
+      properties:
+        detail:
+          type: string
+          description: Описание ошибки
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      schema:
+        type: string
+        format: uuid
+      description: Уникальный ключ для идемпотентности запроса
+
+  responses:
+    NotFound:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ValidationError:
+      description: Ошибка валидации
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+paths:
+  /tasks:
+    post:
+      summary: Создать новую задачу
+      description: Создает новую задачу с указанными параметрами
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCreate'
+      responses:
+        '201':
+          description: Задача успешно создана
+          headers:
+            X-Limit-Remaining:
+              schema:
+                type: integer
+              description: Осталось запросов
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '403':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          description: Слишком много запросов
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Секунд до следующего возможного запроса
+
+    get:
+      summary: Получить список задач
+      description: Возвращает список задач с пагинацией
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: skip
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+          description: Количество пропускаемых записей
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+            minimum: 1
+            maximum: 100
+          description: Максимальное количество записей
+      responses:
+        '200':
+          description: Успешный ответ
+          headers:
+            X-Limit-Remaining:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TasksList'
+        '403':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          description: Слишком много запросов
+
+  /tasks/{task_id}:
+    get:
+      summary: Получить задачу по ID
+      description: Возвращает информацию о конкретной задаче
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: ID задачи
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '403':
+          $ref: '#/components/responses/NotFound'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          description: Слишком много запросов
+
+    patch:
+      summary: Обновить задачу
+      description: Обновляет существующую задачу
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: ID задачи
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskUpdate'
+      responses:
+        '200':
+          description: Задача успешно обновлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '403':
+          $ref: '#/components/responses/NotFound'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          description: Слишком много запросов
+
+    delete:
+      summary: Удалить задачу
+      description: Удаляет существующую задачу
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: ID задачи
+      responses:
+        '204':
+          description: Задача успешно удалена
+        '403':
+          $ref: '#/components/responses/NotFound'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          description: Слишком много запросов

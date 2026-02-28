@@ -1,0 +1,195 @@
+openapi: 3.0.0
+info:
+  title: Task Manager API v2
+  description: Расширенное API для управления задачами с приоритетами и фильтрацией
+  version: 2.0.0
+  contact:
+    name: Student Name
+    email: student@example.com
+
+servers:
+  - url: http://localhost:8000/api/v2
+    description: Local server
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: API ключ для аутентификации
+
+  schemas:
+    Task:
+      type: object
+      required:
+        - id
+        - title
+        - created_at
+        - updated_at
+        - user_id
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Уникальный идентификатор задачи
+        title:
+          type: string
+          maxLength: 100
+          description: Название задачи
+        description:
+          type: string
+          description: Описание задачи
+        completed:
+          type: boolean
+          default: false
+          description: Статус выполнения
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+          default: 1
+          description: Приоритет задачи (1 - низкий, 5 - высокий)
+        user_id:
+          type: integer
+          description: ID пользователя-владельца
+        created_at:
+          type: string
+          format: date-time
+          description: Дата создания
+        updated_at:
+          type: string
+          format: date-time
+          description: Дата последнего обновления
+
+    TaskCreate:
+      type: object
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          maxLength: 100
+          description: Название задачи
+        description:
+          type: string
+          description: Описание задачи
+        completed:
+          type: boolean
+          default: false
+          description: Статус выполнения
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+          default: 1
+          description: Приоритет задачи
+
+    TaskUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 100
+          description: Название задачи
+        description:
+          type: string
+          description: Описание задачи
+        completed:
+          type: boolean
+          description: Статус выполнения
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Приоритет задачи
+
+    TasksList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+        total:
+          type: integer
+          description: Общее количество задач
+        skip:
+          type: integer
+          description: Количество пропущенных записей
+        limit:
+          type: integer
+          description: Максимальное количество записей
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      schema:
+        type: string
+        format: uuid
+      description: Уникальный ключ для идемпотентности запроса
+
+paths:
+  /tasks:
+    post:
+      summary: Создать новую задачу
+      description: Создает новую задачу с указанными параметрами и приоритетом
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCreate'
+      responses:
+        '201':
+          description: Задача успешно создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+
+    get:
+      summary: Получить список задач
+      description: Возвращает список задач с возможностью фильтрации и сортировки
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: skip
+          in: query
+          schema:
+            type: integer
+            default: 0
+          description: Количество пропускаемых записей
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+            maximum: 100
+          description: Максимальное количество записей
+        - name: priority
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5
+          description: Фильтр по приоритету
+        - name: sort_by
+          in: query
+          schema:
+            type: string
+            enum: [created_at, priority, title]
+            default: created_at
+          description: Поле для сортировки
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TasksList'
